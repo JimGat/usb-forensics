@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline self-test (no root, no USB hardware needed).
-# Needs: tshark, sleuthkit, mkfs.vfat, mtools (mcopy/mdel), sfdisk. Check with bin/check_deps.sh.
+# Needs: tshark, sleuthkit, mkfs.vfat, mtools (mcopy/mdel), sfdisk, ntfs-3g (mkntfs/ntfscp). Check with bin/check_deps.sh.
 # USBF_REQUIRE_ALL_TESTS=1 makes skipped sections fail (exit 3).
 set -euo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
@@ -77,6 +77,21 @@ if command -v mcopy >/dev/null && command -v mkfs.vfat >/dev/null; then
   if grep -q "w3\[.\]org" "$O/img/domains_of_interest.txt"; then echo "  FAIL: namespace noise filtered"; fail=1; else echo "  PASS: namespace noise filtered"; fi
 else
   echo "  SKIP: [3] image analyzer tests NOT RUN - install mtools + dosfstools"
+  skipped=1
+fi
+echo "[3b] image analyzer on synthetic NTFS image with alternate data streams"
+if command -v mkntfs >/dev/null && command -v ntfscp >/dev/null && command -v fls >/dev/null; then
+  python3 tests/make_test_ntfs.py "$T/ntfs.dd" >/dev/null
+  python3 bin/analyze_image.py "$T/ntfs.dd" --out "$O/ntfs" --no-bulk --no-clam >/dev/null
+  R="$O/ntfs/image_report.md"
+  check "$R" "HIGH .*EXECUTABLE \(PE\) hidden in an NTFS alternate data stream" "executable hidden in ADS -> HIGH"
+  check "$R" "HIGH \| script \| .*__cfg.*web download" "PowerShell cradle inside an ADS analyzed as a script"
+  check "$R" "Mark-of-the-Web: downloaded from zone Internet" "Zone.Identifier provenance parsed"
+  check "$R" "INFO \| ntfs-ads \| .photo.txt. \| alternate data stream 'SmartScreen'" "benign Windows stream stays INFO"
+  check "$O/ntfs/domains_of_interest.txt" "ads-c2\[.\]example" "URL from inside an ADS"
+  check "$O/ntfs/domains_of_interest.txt" "dl\[.\]ads-zone\[.\]example" "Mark-of-the-Web HostUrl"
+else
+  echo "  SKIP: [3b] NTFS/ADS tests NOT RUN - install ntfs-3g (mkntfs, ntfscp) + sleuthkit"
   skipped=1
 fi
 [[ $fail == 0 ]] || { echo "SOME TESTS FAILED"; exit 1; }

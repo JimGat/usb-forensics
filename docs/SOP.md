@@ -262,6 +262,31 @@ Key outputs in `<image>_analysis/`:
 | `timeline_p*.csv` | MAC timeline; `file_listing_p*.txt` (deleted = `*`) |
 | `clamav.txt`, `yara.txt`, `bulk_extractor/` | scanner output |
 
+**NTFS alternate data streams (ADS).** NTFS lets any file or folder carry extra,
+named content streams (`invoice.txt:payload.exe`). Explorer, `dir` and file sizes
+don't show them, and they survive copies between NTFS volumes, so attackers use them
+to hide executables, scripts, configuration or exfiltrated data behind harmless-looking
+files. The analyzer lists every stream with The Sleuth Kit (including streams on
+**deleted** files) and extracts each one to `ads/`. Each stream then gets the **same
+full analysis as a regular file**: type detection, executable and script checks,
+macros, ClamAV/YARA and URL extraction. On top of that:
+
+| Stream | Rating |
+|---|---|
+| Executable (PE/ELF/Mach-O) inside a stream | **HIGH** |
+| Archive, Office, PDF, RTF, LNK or HTML content inside a stream | **HIGH** |
+| Any other non-standard stream | MEDIUM (inspect `ads/<file>`) |
+| `Zone.Identifier` (Mark-of-the-Web) | Parsed for provenance: zone (Internet, etc.) plus defanged `HostUrl`/`ReferrerUrl` |
+| Common Windows/app streams (`SmartScreen`, `com.dropbox.attributes`, `AFP_AfpInfo`, ...) | INFO |
+| Stream larger than 512 MB | Flagged; only the first 512 MB is extracted |
+
+Notes: FAT32 and exFAT, the usual flash-drive formats, have no ADS. A drive
+formatted NTFS deserves a closer look. Copying files off the image with a normal
+copy to FAT or exFAT media silently **drops** streams, which is one more reason to
+work from the image and hand back data on a Known Clean device (Step 4b). A
+missing `Zone.Identifier` on a file that clearly came from the Internet can mean the
+Mark-of-the-Web was deliberately stripped.
+
 URLs are found in: every file (ASCII and UTF-16), zip/OOXML/ODF members,
 inflated PDF streams, recovered VBA, decoded base64, NTFS streams, and,
 via bulk_extractor, **unallocated/slack space of the raw image**. URLs are
@@ -344,6 +369,7 @@ hand-back manifest, and chain-of-custody. Record all SHA-256 values
 | Re-enumeration / identity change on same port | Mode switch (malicious, or a 3G-modem style "ZeroCD" that also does this) |
 | `START STOP UNIT` eject / vendor SCSI opcodes | usb_modeswitch-style trigger or vendor tooling |
 | INQUIRY says CD-ROM | Virtual CD (U3/ZeroCD/autorun installer) |
+| Executable or script hidden in an NTFS alternate data stream | Deliberate hiding. Treat as malicious, and check the host file and the Zone.Identifier provenance |
 | Second-read hash mismatch without bad sectors | Firmware serving different content (or dying flash) |
 | Linux Foundation 1d6b:0104, "Gadget" strings | Pi Zero / P4wnP1 style Linux gadget |
 | "USB2Shell exploit chain observed" (CRITICAL) | Device is attacking the Linux SCSI scan (CVE-2026-98232). If the host was unpatched and the kernel stack touched it: **treat the host as compromised**, re-image it. Capture files may contain leaked kernel memory. |

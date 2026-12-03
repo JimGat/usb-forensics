@@ -27,6 +27,7 @@ RECOMMENDED=(
   p7zip-full                     # nested archive / ISO / VHD expansion
   libimage-exiftool-perl binutils
   dosfstools mtools fdisk        # self-test image (mkfs.vfat, mcopy, sfdisk)
+  ntfs-3g                        # self-test NTFS image with alternate data streams (mkntfs, ntfscp)
   pipx git
 )
 OPTIONAL=(python3-oletools pdfid dc3dd ewf-tools aircrack-ng bluez qemu-system-x86 usbguard)

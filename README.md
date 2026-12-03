@@ -15,7 +15,8 @@ Toolkit and SOP for safely analyzing **unknown / suspect USB devices** on a Linu
   consistency check. After that, **never plug the device in again**.
 - **Analyze the image** offline: deleted files, macros (VBA source recovered),
   remote-template/DDE/OLE tricks, PDF JavaScript, LNK/autorun/desktop.ini
-  traps, scripts and encoded PowerShell, executables, ClamAV/YARA, and a
+  traps, scripts and encoded PowerShell, executables, **NTFS alternate data
+  streams** (hidden payloads, Mark-of-the-Web provenance), ClamAV/YARA, and a
   **defanged list of every URL/domain** (`evil[.]com`) found in files, archives,
   documents and unallocated space.
 
