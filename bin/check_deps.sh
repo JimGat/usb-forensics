@@ -49,7 +49,7 @@ if command -v python3 >/dev/null; then
     ok python3 "$(python3 -V 2>&1)"
     # stdlib modules the tools import (minimal/stripped Pythons sometimes lack some)
     if mods=$(python3 - <<'PY' 2>&1
-import importlib, sys
+import importlib.util, sys
 bad = [m for m in ("ctypes", "zlib", "zipfile", "hashlib", "sqlite3", "statistics", "ipaddress", "pwd", "grp",
                    "resource", "fcntl", "csv", "json") if importlib.util.find_spec(m) is None]
 print(" ".join(bad)); sys.exit(1 if bad else 0)
@@ -79,10 +79,10 @@ if command -v clamscan >/dev/null; then
   if compgen -G "/var/lib/clamav/*.c[vl]d" >/dev/null; then
     newest=$(find /var/lib/clamav -maxdepth 1 -name '*.c[vl]d' -printf '%T@\n' | sort -n | tail -1)
     age=$(( ( $(date +%s) - ${newest%.*} ) / 86400 ))
-    if (( age > 14 )); then bad RECOMMENDED "ClamAV signatures" clamav-freshclam "$age days old - run: sudo freshclam"
+    if (( age > 14 )); then bad RECOMMENDED "ClamAV signatures" "freshclam" "$age days old - run: sudo freshclam"
     else ok "ClamAV signatures" "$age day(s) old"; fi
   else
-    bad RECOMMENDED "ClamAV signatures" clamav-freshclam "no signature DB - scans find nothing; run: sudo freshclam"
+    bad RECOMMENDED "ClamAV signatures" "freshclam" "no signature DB - scans find nothing; run: sudo freshclam"
   fi
 fi
 if command -v yara >/dev/null; then

@@ -2,7 +2,7 @@
 
 **Audience:** the developer or AI agent building the CardputerZero app for usb-forensics.
 **Status:** design brief. No app code exists yet. Written against usb-forensics **v1.0.0**.
-**Read first:** [README](../README.md), [SOP](SOP.md), and this whole document.
+**Read first:** [AGENTS.md](../AGENTS.md) (rules for all agents), [README](../README.md), [SOP](SOP.md), [Dependencies](DEPENDENCIES.md), and this whole document.
 
 The goal is a **pocket USB triage station**. The suspect device plugs into an M5Stack
 CardputerZero, which runs the same procedure as the Kali workstation: quarantine,
@@ -125,6 +125,13 @@ powered) → `RF with device powered` (power-only port or cable) → `Radios off
 7. Real imaging throughput through the internal hub, and battery drain while powering a drive.
 
 ## 8. Working conventions
+
+The repo-wide agent rules are in [`AGENTS.md`](../AGENTS.md); read them first. The most
+important one:
+
+> **The wiki is regenerated automatically on every push to `main`. Any branding applied
+> directly in the wiki will be overwritten on the next push. Branding has to go into the
+> generator (`tools/build_wiki.py`) or the repo docs.**
 
 - **Toolkit repo:** https://github.com/JimGat/usb-forensics. Self-test: `bash tests/run_tests.sh`
   (all sections must run with no `SKIP`). `tests/test_bot_imager.py` has a mock USB mass-storage

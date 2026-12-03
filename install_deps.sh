@@ -15,6 +15,8 @@ umask 022
 # sudo's secure_path may lack /usr/local/bin or sbin: make tool lookups deterministic
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
+# package manager output is kept (not discarded) so failures can be explained
+PM_LOG="$(mktemp "${TMPDIR:-/tmp}/usbf-pkg.XXXXXX.log")"
 [[ $EUID -eq 0 ]] || { echo "run as root: sudo bash $0" >&2; exit 1; }
 LEVELS=(${USBF_LEVELS:-required recommended optional})
 
@@ -70,7 +72,7 @@ pm_install() {
     dnf)    dnf -y -q install "$@" ;;
     pacman) wait_pacman_lock; pacman -S --noconfirm --needed "$@" ;;
     zypper) zypper --non-interactive --quiet install --auto-agree-with-licenses --no-recommends "$@" ;;
-  esac >/dev/null 2>&1
+  esac >>"$PM_LOG" 2>&1
 }
 
 pm_installed() {
@@ -188,8 +190,16 @@ fi
 
 rec="${FAILED[recommended]:-} ${pipx_failed[*]:-} $clam_note"
 [[ -n ${rec// } ]] && echo "WARN: recommended items NOT installed (reduced coverage): $(echo $rec)"
+if [[ -n ${FAILED[required]:-} || -n ${FAILED[recommended]:-} ]]; then
+  echo "---- $PM output (last 40 lines; full log: $PM_LOG) ----"
+  grep -v '^\s*$' "$PM_LOG" | tail -40
+  echo "----"
+else
+  rm -f "$PM_LOG"
+fi
 if [[ -n ${FAILED[required]:-} ]]; then
   echo "ERROR: required packages could not be installed with $PM: ${FAILED[required]}" >&2
+  [[ $PM == apt ]] && echo "       on a rolling distro (Kali) an out-of-date system is the usual cause: sudo apt-get full-upgrade, then re-run" >&2
   echo "       see docs/DEPENDENCIES.md for what each one is for" >&2
   exit 1
 fi
