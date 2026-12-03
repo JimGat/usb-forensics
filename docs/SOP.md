@@ -44,8 +44,9 @@ plugged in again, so a delayed payload never gets a second chance to run.
 
 ### Hardware
 
-1. **Sacrificial analysis host**: an old laptop running Kali, booted from a
-   known-good image, **no network** (WiFi off, cable out), on battery. Re-image it
+1. **Sacrificial analysis host**: an old laptop running Linux (Kali or another
+   Debian-family distro is the primary platform; Fedora, Arch and openSUSE also work, see
+   [Dependencies](DEPENDENCIES.md)), booted from a known-good image, **no network** (WiFi off, cable out), on battery. Re-image it
    after any HIGH/CRITICAL result.
 2. **Galvanic USB isolator** (ADuM4160/ADuM3160-based, full-speed) *or* at least a
    cheap powered hub you're willing to lose, between host and suspect. This protects
@@ -90,6 +91,9 @@ git clone https://github.com/JimGat/usb-forensics usb-forensics && sudo bash usb
 usbf-doctor                      # verify all dependencies + host capabilities
 usbf-selftest                    # offline self-test, no hardware needed
 ```
+
+Every dependency, what it's for and its package name per distribution are listed in
+[Dependencies](DEPENDENCIES.md).
 
 `usbf-doctor` must report **"All required dependencies satisfied"**, and the
 self-test must not report SKIPPED sections, before you use the host on a real

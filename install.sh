@@ -13,7 +13,8 @@
 #   --ref REF        tag/branch/commit to deploy (default: current checkout / default branch)
 #   --prefix DIR     install location (default /opt/usb-forensics)
 #   --bindir DIR     wrapper location (default /usr/local/bin)
-#   --no-deps        don't apt-install dependencies (they are still verified)
+#   --no-deps        don't install dependencies (they are still verified)
+#   --no-host-checks skip kernel/USB capability checks (analysis-only workstation, CI container)
 #   --no-test        don't run the offline self-test
 #   --force          continue even if REQUIRED dependencies are missing
 #   --lockdown       enable USB quarantine immediately after install
@@ -42,7 +43,7 @@ PREFIX=/opt/usb-forensics
 BINDIR=/usr/local/bin
 REPO="${USBF_REPO:-https://github.com/JimGat/usb-forensics.git}"
 REF=""
-DEPS=1 TEST=1 LOCKDOWN=0 UNINSTALL=0 PURGE=0 FORCE=0
+DEPS=1 TEST=1 LOCKDOWN=0 UNINSTALL=0 PURGE=0 FORCE=0 HOSTCHK=1 PM=""
 TOOLS=(lockdown:usb_lockdown.sh triage:usb_triage.py pcap:usb_pcap_analyze.py image:analyze_image.py
        bot-imager:usb_bot_imager.py doctor:check_deps.sh selftest:../tests/run_tests.sh)
 REQUIRED_FILES=(bin/usb_triage.py bin/usb_bot_imager.py bin/usb_pcap_analyze.py bin/analyze_image.py
@@ -54,7 +55,7 @@ say()  { printf '%s[usbf]%s %s\n' "$G" "$N" "$*"; }
 warn() { printf '%s[usbf] WARNING:%s %s\n' "$Y" "$N" "$*" >&2; WARNINGS+=("$*"); }
 die()  { trap - ERR; printf '%s[usbf] ERROR:%s %s\n' "$R" "$N" "$*" >&2; [[ -n ${LOG:-} ]] && printf '[usbf] full log: %s\n' "$LOG" >&2; exit 1; }
 WARNINGS=()
-usage() { sed -n '2,26p' "${BASH_SOURCE[0]}" 2>/dev/null | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,27p' "${BASH_SOURCE[0]}" 2>/dev/null | sed 's/^# \{0,1\}//'; }
 
 # ---- arguments -------------------------------------------------------------
 need_arg() { [[ $# -ge 2 && -n $2 && $2 != --* ]] || { echo "option $1 needs a value" >&2; exit 2; }; }
@@ -69,6 +70,7 @@ while [[ $# -gt 0 ]]; do
       set -- "$k" "$v" "${@:2}"; continue ;;
     --no-deps) DEPS=0; shift ;;
     --no-test) TEST=0; shift ;;
+    --no-host-checks) HOSTCHK=0; shift ;;
     --force) FORCE=1; shift ;;
     --lockdown) LOCKDOWN=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
@@ -172,11 +174,10 @@ for c in tar find sed grep mktemp realpath install sha256sum; do
   command -v "$c" >/dev/null || die "basic tool '$c' missing (coreutils/findutils/tar)"
 done
 if [[ $DEPS == 1 ]]; then
-  command -v apt-get >/dev/null || die "apt-get not found: this installer supports Debian/Kali/Ubuntu (use --no-deps and install packages yourself)"
-  if [[ -r /etc/os-release ]]; then
-    os_id="$(. /etc/os-release; echo "${ID:-} ${ID_LIKE:-}")"
-    [[ $os_id == *debian* || $os_id == *ubuntu* || $os_id == *kali* ]] || warn "untested distribution ($os_id) - continuing"
-  fi
+  PM=""
+  for c in apt-get dnf pacman zypper; do command -v "$c" >/dev/null && { PM="$c"; break; }; done
+  [[ -n $PM ]] || die "no supported package manager (apt-get, dnf, pacman, zypper). Install the packages in docs/DEPENDENCIES.md yourself, then re-run with --no-deps"
+  [[ $PM == apt-get ]] || say "package manager $PM: supported, but only CI-tested (apt/Debian-family is the primary platform)"
 fi
 parent="$(dirname "$PREFIX")"; e="$parent"; while [[ ! -e $e ]]; do e="$(dirname "$e")"; done
 avail_kb="$(df -Pk "$e" | awk 'NR==2{print $4}')"
@@ -205,7 +206,12 @@ else
   if ! command -v git >/dev/null; then
     [[ $DEPS == 1 ]] || die "git is required to clone $REPO"
     say "installing git"
-    apt-get -o DPkg::Lock::Timeout=600 install -y -qq git >/dev/null || die "could not install git"
+    case "$PM" in
+      apt-get) apt-get -o DPkg::Lock::Timeout=600 install -y -qq git ;;
+      dnf)     dnf -y -q install git ;;
+      pacman)  pacman -S --noconfirm --needed git ;;
+      zypper)  zypper --non-interactive install --auto-agree-with-licenses git ;;
+    esac >/dev/null 2>&1 || die "could not install git"
   fi
   TMPSRC="$(mktemp -d)"; CLEANUP+=("$TMPSRC")
   say "cloning $REPO ${REF:+(ref $REF)}"
@@ -226,13 +232,13 @@ done
 
 # ---- dependencies ---------------------------------------------------------------------
 if [[ $DEPS == 1 ]]; then
-  say "installing dependencies (apt) - this can take a few minutes"
+  say "installing dependencies ($PM) - this can take a few minutes"
   if ! DEBIAN_FRONTEND=noninteractive bash "$SRC/install_deps.sh"; then
     [[ $FORCE == 1 ]] || die "dependency installation failed (see above). Fix it and re-run, or use --force"
     warn "dependency installation failed - continuing because of --force"
   fi
 fi
-command -v python3 >/dev/null || die "python3 is required (apt-get install python3)"
+command -v python3 >/dev/null || die "python3 is required (install it with your package manager)"
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 8))' || die "Python >= 3.8 required, found $(python3 -V 2>&1)"
 
 # ---- stage + validate -------------------------------------------------------------------
@@ -357,11 +363,12 @@ fi
 
 # ---- verify dependencies + host capabilities (incl. kernel CVE exposure) -------------------
 say "verifying dependencies and host capabilities"
-if ! bash "$PREFIX/bin/check_deps.sh"; then
+DOC_ARGS=(); [[ $HOSTCHK == 0 ]] && DOC_ARGS=(--no-host)
+if ! bash "$PREFIX/bin/check_deps.sh" "${DOC_ARGS[@]}"; then
   [[ $FORCE == 1 ]] || die "required dependencies missing (see above). Re-run without --no-deps, install them, or use --force"
   warn "required dependencies missing - continuing because of --force"
 fi
-if ! bash "$PREFIX/bin/check_deps.sh" --strict --quiet >/dev/null 2>&1; then
+if ! bash "$PREFIX/bin/check_deps.sh" "${DOC_ARGS[@]}" --strict --quiet >/dev/null 2>&1; then
   warn "some RECOMMENDED tools are missing (reduced coverage) - see the list above"
 fi
 

@@ -1,0 +1,86 @@
+# CI for usb-forensics
+#  - docs:   dependency data is valid and docs/DEPENDENCIES.md is in sync with it
+#  - distro: the real installer (incl. dependency install) + self-test on each supported
+#            distribution family, in containers (no USB hardware, so host checks are skipped)
+#  - wiki:   on every push to main, regenerate and publish the wiki (live documentation)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    name: docs in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate data/dependencies.json
+        run: python3 bin/deps.py validate
+      - name: docs/DEPENDENCIES.md matches data/dependencies.json
+        run: python3 tools/gen_deps_doc.py --check
+      - name: Shell syntax
+        run: for f in install.sh install_deps.sh bin/*.sh tests/*.sh tools/*.sh; do bash -n "$f"; done
+      - name: Wiki builds
+        run: python3 tools/build_wiki.py "$RUNNER_TEMP/wiki"
+
+  distro:
+    name: install + self-test (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: debian, image: "debian:stable"}
+          - {name: ubuntu, image: "ubuntu:24.04"}
+          - {name: kali, image: "kalilinux/kali-rolling"}
+          - {name: fedora, image: "fedora:latest"}
+          - {name: arch, image: "archlinux:latest"}
+          - {name: opensuse, image: "opensuse/tumbleweed"}
+    steps:
+      - name: Bootstrap (git, tar for checkout)
+        shell: sh
+        run: |
+          if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -y -qq git ca-certificates tar
+          elif command -v dnf >/dev/null; then dnf -y -q install git tar
+          elif command -v pacman >/dev/null; then pacman -Syu --noconfirm --needed git tar
+          elif command -v zypper >/dev/null; then zypper --non-interactive install git tar gzip; fi
+      - uses: actions/checkout@v4
+      - name: Install (dependencies + deploy + self-test)
+        env:
+          USBF_SKIP_FRESHCLAM: "1"      # ClamAV rate-limits CI; signatures aren't needed for the self-test
+        run: bash install.sh --no-host-checks
+      - name: usbf-doctor
+        run: bash /opt/usb-forensics/bin/check_deps.sh --no-host
+      - name: Self-test, every section must run
+        env:
+          USBF_REQUIRE_ALL_TESTS: "1"
+        run: bash /opt/usb-forensics/tests/run_tests.sh
+      - name: Uninstall
+        run: bash install.sh --uninstall --purge
+
+  wiki:
+    name: publish wiki
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: docs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: wiki
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Publish
+        env:
+          USBF_WIKI_URL: https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.wiki.git
+        run: bash tools/publish_wiki.sh

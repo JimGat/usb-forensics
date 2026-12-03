@@ -1,119 +1,196 @@
 #!/usr/bin/env bash
-# Install dependencies on Kali / Debian / Ubuntu analysis hosts.
+# Install usb-forensics dependencies. Package lists come from data/dependencies.json
+# (see docs/DEPENDENCIES.md) - don't hard-code packages here.
+#
+# Supported: apt (Debian/Kali/Ubuntu/Raspberry Pi OS - primary), dnf (Fedora),
+#            pacman (Arch), zypper (openSUSE). Others: install packages by hand,
+#            then run bin/check_deps.sh.
 # Exit status: 0 = all REQUIRED packages installed, 1 = something required failed.
-# Safe to re-run. Verify any time with: bin/check_deps.sh   (installed as usbf-doctor)
+# Safe to re-run.
+# Env: USBF_SKIP_FRESHCLAM=1  skip the ClamAV signature download (CI)
+#      USBF_LEVELS="required recommended optional"  what to install (default: all three)
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -uo pipefail
 umask 022
 # sudo's secure_path may lack /usr/local/bin or sbin: make tool lookups deterministic
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${PATH:+:$PATH}"
-[[ $EUID -eq 0 ]] || { echo "run with sudo: sudo bash $0" >&2; exit 1; }
-command -v apt-get >/dev/null || { echo "apt-get not found (Debian/Kali/Ubuntu only)" >&2; exit 1; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
+[[ $EUID -eq 0 ]] || { echo "run as root: sudo bash $0" >&2; exit 1; }
+LEVELS=(${USBF_LEVELS:-required recommended optional})
 
-# REQUIRED: an install failure makes this script exit non-zero
-PKGS=(
-  python3                        # all tools
-  tshark wireshark-common        # dumpcap + USB dissectors
-  usbutils                       # lsusb
-  udev kmod util-linux           # udevadm, modprobe, blockdev/losetup
-  sleuthkit                      # mmls fls fsstat tsk_recover icat mactime
-  file coreutils findutils tar
-)
-# RECOMMENDED: if missing, tools still run but lose coverage (reported by check_deps.sh)
-RECOMMENDED=(
-  bulk-extractor                 # raw-image URL/email carving
-  clamav clamav-freshclam        # AV
-  yara                           # rule scanning
-  p7zip-full                     # nested archive / ISO / VHD expansion
-  libimage-exiftool-perl binutils
-  dosfstools mtools fdisk        # self-test image (mkfs.vfat, mcopy, sfdisk)
-  ntfs-3g                        # self-test NTFS image with alternate data streams (mkntfs, ntfscp)
-  pipx git
-)
-OPTIONAL=(python3-oletools pdfid dc3dd ewf-tools aircrack-ng bluez qemu-system-x86 usbguard)
+# ---- package manager abstraction ---------------------------------------------------
+if   command -v apt-get >/dev/null; then PM=apt
+elif command -v dnf     >/dev/null; then PM=dnf
+elif command -v pacman  >/dev/null; then PM=pacman
+elif command -v zypper  >/dev/null; then PM=zypper
+else
+  echo "No supported package manager (apt-get, dnf, pacman, zypper)." >&2
+  echo "Install the packages listed in docs/DEPENDENCIES.md by hand, then run bin/check_deps.sh." >&2
+  exit 1
+fi
+[[ -r /etc/os-release ]] && OS="$(. /etc/os-release; echo "${PRETTY_NAME:-$ID}")" || OS="unknown"
+echo "[*] $OS - package manager: $PM"
+[[ $PM == apt ]] || echo "    note: $PM support is tested in CI containers only; apt is the primary platform"
 
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a APT_LISTCHANGES_FRONTEND=none
-# wait (up to 10 min) for unattended-upgrades / packagekit instead of failing on the dpkg lock;
-# keep existing config files on upgrade instead of prompting
+# apt: wait (10 min) for unattended-upgrades instead of failing on the dpkg lock; keep config files
 APT=(apt-get -y -qq -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
 
-echo "[*] preparing apt"
-# finish an interrupted dpkg run and repair broken dependencies (both no-ops on a healthy system)
-dpkg --configure -a >/dev/null 2>&1 || echo "WARN: dpkg --configure -a reported problems"
-"${APT[@]}" -f install >/dev/null 2>&1 || echo "WARN: apt-get -f install reported problems"
-# allow non-root members of 'wireshark' to capture (answers the debconf prompt)
-echo "wireshark-common wireshark-common/install-setuid boolean true" | debconf-set-selections 2>/dev/null || true
-updated=0
-for i in 1 2 3; do
-  if "${APT[@]}" update >/dev/null 2>&1; then updated=1; break; fi
-  echo "WARN: apt-get update failed (attempt $i/3) - retrying in 10s"; sleep 10
-done
-[[ $updated == 1 ]] || echo "WARN: apt-get update failed (offline / mirror / proxy? use: sudo -E) - using cached package lists"
+wait_pacman_lock() {
+  local i=0
+  while [[ -e /var/lib/pacman/db.lck ]] && ((i < 120)); do sleep 5; ((i++)); done
+}
 
-available() { [[ -n $(apt-cache policy "$1" 2>/dev/null | sed -n 's/^ *Candidate: //p' | grep -v '(none)') ]]; }
-installed() { dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null | grep -qx installed; }
+pm_prepare() {
+  case $PM in
+    apt)
+      # finish an interrupted dpkg run and repair broken dependencies (no-ops on a healthy system)
+      dpkg --configure -a >/dev/null 2>&1 || echo "WARN: dpkg --configure -a reported problems"
+      "${APT[@]}" -f install >/dev/null 2>&1 || echo "WARN: apt-get -f install reported problems"
+      # allow non-root members of 'wireshark' to capture (answers the debconf prompt)
+      echo "wireshark-common wireshark-common/install-setuid boolean true" | debconf-set-selections 2>/dev/null || true
+      ;;
+  esac
+}
 
-# install a list: one transaction first (fast), then per package for whatever is still missing;
-# each failing package is retried once. Prints the names that could not be installed.
-install_list() {
-  local todo=() p bad=()
-  for p in "$@"; do installed "$p" || todo+=("$p"); done
-  ((${#todo[@]})) || return 0
-  "${APT[@]}" install "${todo[@]}" >/dev/null 2>&1 && return 0
-  for p in "${todo[@]}"; do
-    installed "$p" && continue
-    if ! available "$p"; then bad+=("$p(not-in-apt-sources)"); continue; fi
-    "${APT[@]}" install "$p" >/dev/null 2>&1 || { sleep 3; "${APT[@]}" install "$p" >/dev/null 2>&1; } || bad+=("$p")
+pm_refresh() {
+  case $PM in
+    apt)    "${APT[@]}" update ;;
+    dnf)    dnf -y -q makecache ;;
+    # Arch does not support partial upgrades: sync AND upgrade, or installs can break
+    pacman) wait_pacman_lock; pacman -Syu --noconfirm --needed ;;
+    zypper) zypper --non-interactive --quiet refresh ;;
+  esac
+}
+
+# install one or more packages in a single transaction (quiet)
+pm_install() {
+  case $PM in
+    apt)    "${APT[@]}" install "$@" ;;
+    dnf)    dnf -y -q install "$@" ;;
+    pacman) wait_pacman_lock; pacman -S --noconfirm --needed "$@" ;;
+    zypper) zypper --non-interactive --quiet install --auto-agree-with-licenses --no-recommends "$@" ;;
+  esac >/dev/null 2>&1
+}
+
+pm_installed() {
+  case $PM in
+    apt)    dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null | grep -qx installed ;;
+    dnf|zypper) rpm -q --whatprovides "$1" >/dev/null 2>&1 ;;
+    pacman) pacman -Qq "$1" >/dev/null 2>&1 ;;
+  esac
+}
+
+pm_available() {
+  case $PM in
+    apt)    [[ -n $(apt-cache policy "$1" 2>/dev/null | sed -n 's/^ *Candidate: //p' | grep -v '(none)') ]] ;;
+    dnf)    dnf -q list --available "$1" >/dev/null 2>&1 || pm_installed "$1" ;;
+    pacman) pacman -Si "$1" >/dev/null 2>&1 ;;
+    zypper) zypper --non-interactive --quiet info "$1" 2>/dev/null | grep -q '^Name' ;;
+  esac
+}
+
+# Install a list of specs. A spec is "pkg", "pkg1 pkg2" (installed together) or
+# "altA|altB pkgB2" (first alternative that is available wins).
+# Prints the specs that could not be installed (one per line).
+install_specs() {
+  local spec alt ok p
+  local -a pkgs alts first=()
+  # fast path: one transaction with the first alternative of every spec
+  for spec in "$@"; do read -ra pkgs <<<"${spec%%|*}"; first+=("${pkgs[@]}"); done
+  local todo=()
+  for p in "${first[@]}"; do pm_installed "$p" || todo+=("$p"); done
+  if ((${#todo[@]} == 0)) || pm_install "${todo[@]}"; then
+    # verify per spec below anyway (cheap: everything is installed now)
+    :
+  fi
+  # slow path: per spec, with alternatives and one retry
+  for spec in "$@"; do
+    ok=0
+    IFS='|' read -ra alts <<<"$spec"
+    for alt in "${alts[@]}"; do
+      read -ra pkgs <<<"$alt"
+      local all=1
+      for p in "${pkgs[@]}"; do pm_installed "$p" || { all=0; break; }; done
+      if ((all)); then ok=1; break; fi
+      local avail=1
+      for p in "${pkgs[@]}"; do pm_available "$p" || { avail=0; break; }; done
+      ((avail)) || continue
+      if pm_install "${pkgs[@]}" || { sleep 3; pm_install "${pkgs[@]}"; }; then ok=1; break; fi
+    done
+    ((ok)) || printf '%s\n' "$spec"
   done
-  ((${#bad[@]})) && printf '%s\n' "${bad[@]}"
   return 0
 }
 
-echo "[*] installing required packages"
-mapfile -t failed_req < <(install_list "${PKGS[@]}")
-echo "[*] installing recommended packages"
-mapfile -t failed_rec < <(install_list "${RECOMMENDED[@]}")
-echo "[*] installing optional packages"
-mapfile -t failed_opt < <(install_list "${OPTIONAL[@]}")
-((${#failed_opt[@]})) && echo "note: optional packages not installed: ${failed_opt[*]}"
+# ---- bootstrap python3 (needed to read data/dependencies.json) ------------------------
+echo "[*] preparing $PM"
+pm_prepare
+refreshed=0
+for i in 1 2 3; do
+  if pm_refresh >/dev/null 2>&1; then refreshed=1; break; fi
+  echo "WARN: package index refresh failed (attempt $i/3) - retrying in 10s"; sleep 10
+done
+((refreshed)) || echo "WARN: refresh failed (offline / mirror / proxy? use: sudo -E) - using cached package lists"
+if ! command -v python3 >/dev/null; then
+  py=python3; [[ $PM == pacman ]] && py=python
+  pm_install "$py" || { echo "ERROR: could not install python3 (required)" >&2; exit 1; }
+fi
+DEPS_PY=(python3 "$HERE/bin/deps.py")
+"${DEPS_PY[@]}" validate >/dev/null || { echo "ERROR: data/dependencies.json is invalid:" >&2; "${DEPS_PY[@]}" validate >&2; exit 1; }
 
-# oletools (olevba) is not packaged in apt on current Kali/Debian: install it system-wide with
-# pipx into /opt/pipx with launchers in /usr/local/bin, so root (triage) and the examiner both
-# get it. Verify by running it, not just by looking for a file (catches dangling links).
-olevba_ok() { olevba -h >/dev/null 2>&1; }
-if ! olevba_ok; then
-  echo "[*] installing oletools (olevba) system-wide with pipx"
-  if ! command -v pipx >/dev/null; then
-    failed_rec+=("oletools(pipx-missing)")
-  else
+# ---- packages ------------------------------------------------------------------------------
+declare -A FAILED=()
+for level in "${LEVELS[@]}"; do
+  mapfile -t specs < <("${DEPS_PY[@]}" packages "$level" "$PM")
+  ((${#specs[@]})) || continue
+  echo "[*] installing $level packages (${#specs[@]})"
+  mapfile -t bad < <(install_specs "${specs[@]}")
+  FAILED[$level]="${bad[*]:-}"
+done
+[[ -n ${FAILED[optional]:-} ]] && echo "note: optional packages not installed: ${FAILED[optional]}"
+
+# ---- pipx (PyPI) tools: system-wide in /opt/pipx with launchers in /usr/local/bin -----------
+pipx_failed=()
+for level in "${LEVELS[@]}"; do
+  [[ $level == optional ]] && continue
+  while read -r pkg; do
+    [[ -n $pkg ]] || continue
+    probe=""; [[ $pkg == oletools ]] && probe="olevba"
+    if [[ -n $probe ]] && "$probe" -h >/dev/null 2>&1; then continue; fi
+    echo "[*] installing $pkg system-wide with pipx"
+    if ! command -v pipx >/dev/null; then pipx_failed+=("$pkg(pipx-missing)"); continue; fi
     export PIPX_HOME=/opt/pipx PIPX_BIN_DIR=/usr/local/bin PIPX_GLOBAL_HOME=/opt/pipx PIPX_GLOBAL_BIN_DIR=/usr/local/bin
-    { pipx install --global oletools || pipx install oletools; } >/dev/null 2>&1
-    olevba_ok || { pipx reinstall --global oletools || pipx reinstall oletools; } >/dev/null 2>&1
-    if olevba_ok; then echo "    olevba: $(command -v olevba)"
-    else failed_rec+=("oletools(pipx-install-failed:offline-or-PyPI-blocked)"); fi
-  fi
-fi
+    { pipx install --global "$pkg" || pipx install "$pkg"; } >/dev/null 2>&1
+    if [[ -n $probe ]] && ! "$probe" -h >/dev/null 2>&1; then
+      { pipx reinstall --global "$pkg" || pipx reinstall "$pkg"; } >/dev/null 2>&1
+      "$probe" -h >/dev/null 2>&1 || pipx_failed+=("$pkg(pipx-install-failed:offline-or-PyPI-blocked)")
+    fi
+  done < <("${DEPS_PY[@]}" pipx "$level")
+done
 
-if command -v freshclam >/dev/null; then
+# ---- ClamAV signatures --------------------------------------------------------------------
+clam_note=""
+if command -v freshclam >/dev/null && [[ ${USBF_SKIP_FRESHCLAM:-0} != 1 ]]; then
   echo "[*] updating ClamAV signatures"
-  systemctl stop clamav-freshclam >/dev/null 2>&1
-  # NotifyClamd errors only mean the clamd daemon isn't installed - we use clamscan, so hide them
-  if ! freshclam --stdout 2>&1 | grep -v -e NotifyClamd -e 'clamd.conf'; then :; fi
-  if ! compgen -G "/var/lib/clamav/*.c[vl]d" >/dev/null; then
-    failed_rec+=("clamav-signatures(freshclam-failed:offline?)")
-  fi
-  systemctl start clamav-freshclam >/dev/null 2>&1
+  for svc in clamav-freshclam clamav-freshclam.service; do systemctl stop "$svc" >/dev/null 2>&1; done
+  # NotifyClamd errors only mean the clamd daemon isn't installed - we use clamscan
+  freshclam --stdout 2>&1 | grep -v -e NotifyClamd -e 'clamd.conf' || true
+  compgen -G "/var/lib/clamav/*.c[vl]d" >/dev/null || clam_note="clamav-signatures(freshclam-failed:offline?)"
+  systemctl start clamav-freshclam >/dev/null 2>&1 || true
 fi
 
-# Let the examiner capture USB without being root (dumpcap group); takes effect at next login
+# ---- let the examiner capture USB without root (wireshark group; next login) -----------------
 if [[ -n ${SUDO_USER:-} && $SUDO_USER != root ]] && getent group wireshark >/dev/null; then
   id -nG "$SUDO_USER" | tr ' ' '\n' | grep -qx wireshark || {
     usermod -aG wireshark "$SUDO_USER" && echo "[*] added $SUDO_USER to group wireshark (log out/in to take effect)"; }
 fi
 
-((${#failed_rec[@]})) && echo "WARN: recommended items NOT installed (reduced coverage): ${failed_rec[*]}"
-if ((${#failed_req[@]})); then
-  echo "ERROR: required packages could not be installed: ${failed_req[*]}" >&2
+rec="${FAILED[recommended]:-} ${pipx_failed[*]:-} $clam_note"
+[[ -n ${rec// } ]] && echo "WARN: recommended items NOT installed (reduced coverage): $(echo $rec)"
+if [[ -n ${FAILED[required]:-} ]]; then
+  echo "ERROR: required packages could not be installed with $PM: ${FAILED[required]}" >&2
+  echo "       see docs/DEPENDENCIES.md for what each one is for" >&2
   exit 1
 fi
 echo "[+] dependencies installed"

@@ -14,6 +14,14 @@ T="$WORK/tmp" O="$WORK/out"; mkdir -p "$T" "$O"
 fail=0 skipped=0
 check() { if grep -qE "$2" "$1"; then echo "  PASS: $3"; else echo "  FAIL: $3"; fail=1; fi; }
 
+echo "[0] dependency data (data/dependencies.json) and generated docs"
+if python3 bin/deps.py validate >/dev/null; then echo "  PASS: data/dependencies.json valid"; else echo "  FAIL: data/dependencies.json invalid"; python3 bin/deps.py validate; fail=1; fi
+if python3 tools/gen_deps_doc.py --check >/dev/null; then echo "  PASS: docs/DEPENDENCIES.md in sync"; else echo "  FAIL: docs/DEPENDENCIES.md out of date (run tools/gen_deps_doc.py)"; fail=1; fi
+for pm in apt dnf pacman zypper; do
+  n=$(python3 bin/deps.py packages required $pm | wc -l)
+  [[ $n -gt 0 ]] && echo "  PASS: required packages defined for $pm ($n)" || { echo "  FAIL: no required packages for $pm"; fail=1; }
+done
+
 echo "[1] descriptor parser + risk scoring (synthetic + this host's devices)"
 python3 tests/test_triage_logic.py || fail=1
 

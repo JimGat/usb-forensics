@@ -3,7 +3,7 @@
 
     python3 tools/build_wiki.py OUT_DIR [--version v1.0.0]
 
-Writes Home.md, Standard-Operating-Procedure.md, _Sidebar.md and _Footer.md into OUT_DIR.
+Writes Home.md, Standard-Operating-Procedure.md, Dependencies.md, _Sidebar.md and _Footer.md into OUT_DIR.
 Relative links are rewritten to absolute GitHub URLs so they work from the wiki.
 Publish with tools/publish_wiki.sh (never edit the wiki by hand: changes are overwritten).
 """
@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "https://github.com/JimGat/usb-forensics"
 SOP_PAGE = "Standard-Operating-Procedure"
+DEPS_PAGE = "Dependencies"
 
 
 def anchor(title):
@@ -34,6 +35,8 @@ def absolutize(md, src_dir, ref):
         target = (src_dir / path).resolve().relative_to(ROOT).as_posix()
         if target == "docs/SOP.md":
             return f"[{text}]({SOP_PAGE}{'#' + frag if frag else ''})"
+        if target == "docs/DEPENDENCIES.md":
+            return f"[{text}]({DEPS_PAGE}{'#' + frag if frag else ''})"
         return f"[{text}]({REPO}/blob/{ref}/{target}{'#' + frag if frag else ''})"
     # skip fenced code blocks
     parts = re.split(r"(```.*?```)", md, flags=re.S)
@@ -90,6 +93,11 @@ def main():
     page = body[:insert_at] + [""] + toc + [""] + body[insert_at:]
     (out / f"{SOP_PAGE}.md").write_text("\n".join(page).rstrip() + "\n")
 
+    # --- Dependencies (generated from data/dependencies.json via docs/DEPENDENCIES.md)
+    deps = absolutize((ROOT / "docs" / "DEPENDENCIES.md").read_text(), ROOT / "docs", ref)
+    deps = "\n".join(deps.splitlines()[1:]).lstrip("\n")       # wiki shows the page name as title
+    (out / f"{DEPS_PAGE}.md").write_text(deps.rstrip() + "\n")
+
     # --- Home
     intro = readme.split("\n## ", 1)[0].split("\n", 1)[1].strip()
     # drop the README's blockquote pointing at the docs/wiki (the wiki *is* the docs)
@@ -113,6 +121,7 @@ def main():
 ## Links
 
 - [[Standard Operating Procedure|{SOP_PAGE}]]: full step-by-step procedure
+- [[Dependencies|{DEPS_PAGE}]]: every package, why it's needed, per distribution (apt, dnf, pacman, zypper)
 - [Source code and README]({REPO})
 - [Releases]({REPO}/releases) / [Issues]({REPO}/issues)
 - [License: Apache-2.0]({REPO}/blob/{ref}/LICENSE)
@@ -123,11 +132,12 @@ def main():
     side = ["**[[Home]]**", "", f"**[[Standard Operating Procedure|{SOP_PAGE}]]**", ""]
     for lvl, t in hs:
         side.append(f"{'  ' * (lvl - 2)}- [{t}]({SOP_PAGE}#{anchor(t)})")
-    side += ["", f"[Source code]({REPO})"]
+    side += ["", f"**[[Dependencies|{DEPS_PAGE}]]**", "", f"[Source code]({REPO})"]
     (out / "_Sidebar.md").write_text("\n".join(side) + "\n")
 
     (out / "_Footer.md").write_text(
-        f"Generated from [`docs/SOP.md`]({REPO}/blob/{ref}/docs/SOP.md) and the README at **{ver}**. "
+        f"Generated from [`docs/SOP.md`]({REPO}/blob/{ref}/docs/SOP.md), "
+        f"[`data/dependencies.json`]({REPO}/blob/{ref}/data/dependencies.json) and the README at **{ver}**. "
         f"Don't edit the wiki directly: change the repo docs and run `tools/publish_wiki.sh`.\n")
     print(f"wiki pages for {ver} written to {out}: " + ", ".join(sorted(p.name for p in out.glob('*.md'))))
 
