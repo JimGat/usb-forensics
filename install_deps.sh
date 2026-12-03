@@ -51,6 +51,9 @@ pm_prepare() {
       "${APT[@]}" -f install >/dev/null 2>&1 || echo "WARN: apt-get -f install reported problems"
       # allow non-root members of 'wireshark' to capture (answers the debconf prompt)
       echo "wireshark-common wireshark-common/install-setuid boolean true" | debconf-set-selections 2>/dev/null || true
+      # wireshark-common's postinst runs addgroup but doesn't depend on adduser; minimal images
+      # (e.g. Kali containers) lack it and the postinst then fails - install it first
+      command -v addgroup >/dev/null || "${APT[@]}" install adduser >>"$PM_LOG" 2>&1 || true
       ;;
   esac
 }
@@ -61,7 +64,7 @@ pm_refresh() {
     dnf)    dnf -y -q makecache ;;
     # Arch does not support partial upgrades: sync AND upgrade, or installs can break
     pacman) wait_pacman_lock; pacman -Syu --noconfirm --needed ;;
-    zypper) zypper --non-interactive --quiet refresh ;;
+    zypper) zypper --non-interactive --gpg-auto-import-keys --quiet refresh ;;
   esac
 }
 
@@ -148,6 +151,11 @@ for level in "${LEVELS[@]}"; do
   ((${#specs[@]})) || continue
   echo "[*] installing $level packages (${#specs[@]})"
   mapfile -t bad < <(install_specs "${specs[@]}")
+  if ((${#bad[@]})) && [[ $PM == apt ]]; then
+    # a failed maintainer script leaves packages unconfigured: finish them and re-check once
+    dpkg --configure -a >>"$PM_LOG" 2>&1 || true
+    mapfile -t bad < <(install_specs "${bad[@]}")
+  fi
   FAILED[$level]="${bad[*]:-}"
 done
 [[ -n ${FAILED[optional]:-} ]] && echo "note: optional packages not installed: ${FAILED[optional]}"
@@ -191,8 +199,11 @@ fi
 rec="${FAILED[recommended]:-} ${pipx_failed[*]:-} $clam_note"
 [[ -n ${rec// } ]] && echo "WARN: recommended items NOT installed (reduced coverage): $(echo $rec)"
 if [[ -n ${FAILED[required]:-} || -n ${FAILED[recommended]:-} ]]; then
-  echo "---- $PM output (last 40 lines; full log: $PM_LOG) ----"
-  grep -v '^\s*$' "$PM_LOG" | tail -40
+  echo "---- $PM errors (with context; full log: $PM_LOG) ----"
+  grep -n -B4 -A2 -iE '(^|[^a-z])(error|errors|failed|unable|conflict|broken|unmet|not found)([^a-z]|$)' "$PM_LOG" \
+    | grep -v '^\s*$' | tail -60
+  echo "---- $PM output (last 15 lines) ----"
+  grep -v '^\s*$' "$PM_LOG" | tail -15
   echo "----"
 else
   rm -f "$PM_LOG"

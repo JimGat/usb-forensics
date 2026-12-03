@@ -123,6 +123,7 @@
       "purpose": "usbmon packet capture (dumpcap) and capture analysis (tshark)",
       "packages": {
         "apt": [
+          "adduser",
           "tshark",
           "wireshark-common"
         ],
@@ -135,7 +136,8 @@
         "zypper": [
           "wireshark"
         ]
-      }
+      },
+      "notes": "apt: adduser is needed by wireshark-common's install script (missing on minimal images)"
     },
     {
       "id": "udev",
