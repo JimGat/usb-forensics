@@ -186,8 +186,9 @@ if ((${#missing_basic[@]})); then
     apt-get) apt-get -o DPkg::Lock::Timeout=600 install -y -qq coreutils findutils tar sed grep gawk ;;
     dnf)     dnf -y -q install coreutils findutils tar sed grep gawk ;;
     pacman)  pacman -S --noconfirm --needed coreutils findutils tar sed grep gawk ;;
-    zypper)  zypper --non-interactive install --auto-agree-with-licenses coreutils findutils tar sed grep gawk ;;
-  esac >/dev/null 2>&1 || true
+    zypper)  zypper --non-interactive --gpg-auto-import-keys refresh &&
+             zypper --non-interactive install --auto-agree-with-licenses coreutils findutils tar sed grep gawk ;;
+  esac 2>&1 | tail -20 || true
   for c in "${BASIC[@]}"; do command -v "$c" >/dev/null || die "basic tool '$c' still missing after install attempt"; done
 fi
 parent="$(dirname "$PREFIX")"; e="$parent"; while [[ ! -e $e ]]; do e="$(dirname "$e")"; done

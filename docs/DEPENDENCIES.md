@@ -34,7 +34,7 @@ Other distributions: install the equivalent packages by hand, then run `usbf-doc
 **Debian / Kali / Ubuntu (apt)**
 
 ```bash
-sudo apt-get install -y python3 bash coreutils findutils tar tshark wireshark-common udev kmod util-linux usbutils systemd mount sleuthkit file 7zip clamav clamav-freshclam yara bulk-extractor pipx mtools dosfstools fdisk ntfs-3g
+sudo apt-get install -y python3 bash coreutils findutils tar adduser tshark wireshark-common udev kmod util-linux usbutils systemd mount sleuthkit file 7zip clamav clamav-freshclam yara bulk-extractor pipx mtools dosfstools fdisk ntfs-3g
 sudo pipx install --global oletools
 ```
 
@@ -66,7 +66,7 @@ sudo pipx install --global oletools
 | **python3** | `python3` | All tools are Python (>= 3.8, standard library only - no pip packages) | `python3` | `python3` | `python` | `python3` |
 | **bash** | `bash` | Installer, lockdown and self-test scripts (bash >= 4) | `bash` | `bash` | `bash` | `bash` |
 | **coreutils** | `sha256sum`, `realpath`, `install`, `mktemp` | Hashing, staging and atomic deploy in the installer | `coreutils`<br>`findutils`<br>`tar` | `coreutils`<br>`findutils`<br>`tar` | `coreutils`<br>`findutils`<br>`tar` | `coreutils`<br>`findutils`<br>`tar` |
-| **wireshark-cli** | `dumpcap`, `tshark` | usbmon packet capture (dumpcap) and capture analysis (tshark) | `tshark`<br>`wireshark-common` | `wireshark-cli` | `wireshark-cli` | `wireshark` |
+| **wireshark-cli** | `dumpcap`, `tshark` | usbmon packet capture (dumpcap) and capture analysis (tshark) *(apt: adduser is needed by wireshark-common's install script (missing on minimal images))* | `adduser`<br>`tshark`<br>`wireshark-common` | `wireshark-cli` | `wireshark-cli` | `wireshark` |
 | **udev** | `udevadm` | Device event log during triage; reload of the read-only udev rule | `udev` | `systemd-udev` | `systemd` | `udev` |
 | **kmod** | `modprobe` | Load the usbmon kernel module | `kmod` | `kmod` | `kmod` | `kmod` |
 | **util-linux** | `blockdev` | Force USB block devices read-only (blockdev --setro) | `util-linux` | `util-linux` | `util-linux` | `util-linux` |

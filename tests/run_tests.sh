@@ -105,7 +105,8 @@ fi
 [[ $fail == 0 ]] || { echo "SOME TESTS FAILED"; exit 1; }
 if [[ $skipped == 1 ]]; then
   echo "TESTS PASSED, BUT SOME SECTIONS WERE SKIPPED (missing dependencies - run bin/check_deps.sh)"
-  [[ ${USBF_REQUIRE_ALL_TESTS:-0} == 1 ]] && exit 3
+  if [[ ${USBF_REQUIRE_ALL_TESTS:-0} == 1 ]]; then exit 3; fi
 else
   echo "ALL TESTS PASSED"
 fi
+exit 0
