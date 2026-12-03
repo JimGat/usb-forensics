@@ -90,6 +90,7 @@ usbf-doctor                                    # dependency / host readiness che
 | [Wiki home](https://github.com/JimGat/usb-forensics/wiki) | Overview, install, quick start |
 | [Standard Operating Procedure (wiki)](https://github.com/JimGat/usb-forensics/wiki/Standard-Operating-Procedure) | Full step-by-step procedure, with section navigation |
 | [docs/SOP.md](docs/SOP.md) | The same procedure in the repo (source of truth; the wiki is generated from it with `tools/publish_wiki.sh`) |
+| [docs/CARDPUTERZERO_HANDOFF.md](docs/CARDPUTERZERO_HANDOFF.md) | Design handoff for the planned M5Stack CardputerZero handheld app: decisions, integration contract, hardware constraints, safety invariants |
 
 ## Tools
 
