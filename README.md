@@ -1,7 +1,8 @@
 # usb-forensics
 
-Toolkit and SOP for safely analyzing **unknown / suspect USB devices** on a Linux
-(Kali/Debian) analysis host:
+Toolkit and SOP for safely analyzing **unknown / suspect USB devices** on a sacrificial
+Linux analysis host (Debian-family primary; Fedora, Arch and openSUSE also supported, see
+[Dependencies](docs/DEPENDENCIES.md)):
 
 - **Identify** what a device really is (descriptors, interfaces, IDs) *without*
   letting any driver bind to it.
@@ -38,7 +39,8 @@ root shell trusts whoever controls that URL):
 curl -fsSL https://raw.githubusercontent.com/JimGat/usb-forensics/v1.0.0/install.sh | sudo bash -s -- --ref v1.0.0
 ```
 
-The installer apt-installs dependencies, deploys to `/opt/usb-forensics`, adds
+The installer installs dependencies with the system package manager (apt, dnf, pacman
+or zypper; the list is in [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)), deploys to `/opt/usb-forensics`, adds
 `usbf-*` commands to `/usr/local/bin`, reports whether the running kernel is
 vulnerable to known USB-reachable bugs, and runs the offline self-test.
 After installing packages it **verifies** every dependency and host capability
@@ -46,15 +48,17 @@ After installing packages it **verifies** every dependency and host capability
 required is missing. Missing *recommended* tools (ClamAV, YARA, bulk_extractor,
 7z, oletools, mtools) are listed as reduced coverage, and `analyze_image.py`
 prints any skipped scanner under "Coverage gaps" in its report.
-Options: `--no-deps --no-test --force --lockdown --prefix --bindir --ref --uninstall [--purge]`.
+Options: `--no-deps --no-test --no-host-checks --force --lockdown --prefix --bindir --ref --uninstall [--purge]`.
 
 The installer is built to fail safe and can be re-run at any time (upgrade = run it again):
 
 - **Works however it's started:** via `sh` or `bash`, with or without the executable
   bit, from a checkout or piped from curl.
 - **Logs every run** to `/var/log/usb-forensics/`.
-- **apt:** waits for the dpkg lock and repairs an interrupted dpkg run.
-  `apt-get update` is retried, as is each failed package.
+- **Package managers:** apt waits for the dpkg lock and repairs an interrupted dpkg run;
+  pacman waits for its lock and does a full sync+upgrade, as Arch requires. Index
+  refreshes and failed packages are retried, and alternatives are tried in order
+  (e.g. `7zip`, then `p7zip`).
 - **Validates before deploying:** files are staged and checked (shell/Python syntax,
   JSON, required files) and a `MANIFEST.sha256` is written. Only then is the new
   version swapped in atomically, so a failed upgrade leaves the previous install
@@ -90,7 +94,8 @@ usbf-doctor                                    # dependency / host readiness che
 |---|---|
 | [Wiki home](https://github.com/JimGat/usb-forensics/wiki) | Overview, install, quick start |
 | [Standard Operating Procedure (wiki)](https://github.com/JimGat/usb-forensics/wiki/Standard-Operating-Procedure) | Full step-by-step procedure, with section navigation |
-| [docs/SOP.md](docs/SOP.md) | The same procedure in the repo (source of truth; the wiki is generated from it with `tools/publish_wiki.sh`) |
+| [docs/SOP.md](docs/SOP.md) | The same procedure in the repo (source of truth). The wiki is regenerated from the repo automatically on every push to `main` |
+| [Dependencies (wiki)](https://github.com/JimGat/usb-forensics/wiki/Dependencies) / [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) | Every dependency, what it's for, and its package name on Debian/Kali/Ubuntu, Fedora, Arch and openSUSE. Generated from [`data/dependencies.json`](data/dependencies.json), the same file the installer and `usbf-doctor` read |
 | [docs/CARDPUTERZERO_HANDOFF.md](docs/CARDPUTERZERO_HANDOFF.md) | Design handoff for the planned M5Stack CardputerZero handheld app: decisions, integration contract, hardware constraints, safety invariants |
 
 ## Tools
