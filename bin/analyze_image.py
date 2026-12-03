@@ -55,6 +55,13 @@ EXEC_EXT = {"exe", "dll", "scr", "com", "pif", "cpl", "msi", "msp", "msc", "sys"
             "pptm", "potm", "ppam", "sldm", "sh", "bash", "py", "pyw", "pl", "rb", "elf", "apk", "dmg", "pkg", "app",
             "command", "desktop", "library-ms", "searchconnector-ms", "settingcontent-ms", "chm", "iqy", "slk", "one",
             "website", "diagcab", "msh", "mshxml", "ins", "isp", "jnlp", "vhd", "vhdx", "iso", "img"}
+# NTFS alternate data streams
+ADS_MAX_BYTES = 512 << 20          # extract at most this much per stream (flagged if larger)
+ADS_BENIGN = {                     # stream names routinely written by Windows / common apps
+    "smartscreen", "encryptable", "favicon", "ms-properties", "com.dropbox.attributes",
+    "com.dropbox.attrs", "afp_afpinfo", "afp_resource", "win32app_1", "oecustomproperty",
+    "{4c8cc155-6c1e-11d1-8e41-00c04fb9386d}", "\x05summaryinformation", "\x05documentsummaryinformation",
+}
 SCRIPT_EXT = {"ps1", "psm1", "psd1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "wsc", "hta", "bat", "cmd", "sh", "bash",
               "py", "pyw", "pl", "rb", "html", "htm", "svg", "xml", "xsl", "sct", "inf", "reg", "txt", "command",
               "desktop", "applescript", "php", "asp", "aspx", "jsp", "iqy", "slk", "csv", "mht", "mhtml", "url",
@@ -391,6 +398,7 @@ class ImageAnalyzer:
                      "mode": "mount" if a.mount else "tsk-extract", "partitions": [], "tools": {}}
         self.mounts, self.loopdev = [], None
         self.roots = []   # (dir, label)
+        self.ads_files = {}  # extracted ADS file -> (host path, stream name, on deleted file)
 
     def log(self, msg):
         print(f"[*] {msg}", flush=True)
@@ -463,28 +471,84 @@ class ImageAnalyzer:
         deleted = [l for l in r.stdout.splitlines() if re.match(r"^\S+\s+\*", l)]
         if deleted:
             self.finding("INFO", "deleted", f"p{off}", f"{len(deleted)} deleted entries (see file_listing_p{off}.txt)")
-        ads_dir = self.out / "ads"
-        for line in r.stdout.splitlines():
-            # NTFS entries look like: "r/r 64-128-5:\tdir/file.txt:streamname"
-            m = re.match(r"^\S+\s+(?:\*\s+)?(\d+-\d+-\d+)(?:\([^)]*\))?:\s+(.*)$", line)
-            if not m or ":" not in m.group(2).rsplit("/", 1)[-1]:
-                continue
-            inode = m.group(1)
-            path, stream = m.group(2).rsplit(":", 1)
-            if stream.startswith("$"):
-                continue
-            ads_dir.mkdir(exist_ok=True)
-            dest = ads_dir / (re.sub(r"[^\w.-]", "_", f"{path}_{stream}")[:200])
-            data = subprocess.run(["icat", "-o", off, str(self.image), inode], capture_output=True).stdout[:50 << 20]
-            dest.write_bytes(data)
-            sev = "INFO" if stream.lower() == "zone.identifier" else "MEDIUM"
-            self.finding(sev, "ntfs-ads", path, f"alternate data stream '{stream}' ({len(data)} bytes)")
-            self.iocs.scan_bytes(data, f"{path}:{stream}", "ads")
+        self.extract_ads(r.stdout, off)
         body = run(["fls", "-r", "-m", "/", "-o", off, str(self.image)])
         bf = self.out / f"bodyfile_p{off}.txt"
         bf.write_text(body.stdout)
         tl = run(["mactime", "-b", str(bf), "-d", "-y"])
         (self.out / f"timeline_p{off}.csv").write_text(tl.stdout)
+
+    def extract_ads(self, fls_out, off):
+        """NTFS alternate data streams (ADS): a second, invisible content stream attached to a file or
+        directory ("notes.txt:payload.exe"). Explorer and `dir` don't show them, and they survive copying
+        between NTFS volumes, which makes them a classic place to hide payloads, scripts or exfil data.
+        Each stream is extracted with icat and then goes through the FULL per-file pipeline (type,
+        executables, scripts, macros, AV/YARA, URLs) as its own file under <out>/ads/."""
+        ads_dir = self.out / "ads" / f"p{off}"
+        n = 0
+        for line in fls_out.splitlines():
+            # NTFS entries look like: "r/r 64-128-5:\tdir/file.txt:streamname" ("* " marks deleted)
+            m = re.match(r"^\S+\s+(\*\s+)?(\d+-\d+-\d+)(?:\([^)]*\))?:\s+(.*)$", line)
+            if not m or ":" not in m.group(3).rsplit("/", 1)[-1]:
+                continue
+            deleted, inode = bool(m.group(1)), m.group(2)
+            path, stream = m.group(3).rsplit(":", 1)
+            if stream.startswith("$"):        # NTFS metadata attributes, not user streams
+                continue
+            n += 1
+            ads_dir.mkdir(parents=True, exist_ok=True)
+            safe = lambda s: re.sub(r"[^\w.-]", "_", s)
+            # keep the stream's own name last so its extension (e.g. payload.exe) drives the checks
+            dest = ads_dir / f"{safe(path)[:120]}__ADS{n}__{safe(stream)[:80]}"
+            size, truncated = 0, False
+            with open(dest, "wb") as out, subprocess.Popen(["icat", "-o", off, str(self.image), inode],
+                                                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as pr:
+                while chunk := pr.stdout.read(1 << 20):
+                    if size + len(chunk) > ADS_MAX_BYTES:
+                        out.write(chunk[:ADS_MAX_BYTES - size]); size = ADS_MAX_BYTES; truncated = True
+                        pr.kill()
+                        break
+                    out.write(chunk); size += len(chunk)
+            self.ads_files[str(dest)] = (path, stream, deleted)
+            where = f"{path}:{stream}" + (" (on a DELETED file)" if deleted else "")
+            low = stream.lower()
+            if truncated:
+                self.finding("MEDIUM", "ntfs-ads", path, f"alternate data stream '{stream}' larger than "
+                             f"{ADS_MAX_BYTES >> 20} MB - only the first part extracted (icat it manually)")
+            if low == "zone.identifier":
+                self.zone_identifier(dest, path)
+            elif low in ADS_BENIGN:
+                self.finding("INFO", "ntfs-ads", path, f"alternate data stream '{stream}' ({size} bytes, "
+                             "commonly created by Windows/apps)")
+            else:
+                with open(dest, "rb") as f:
+                    head = f.read(0x8010)
+                typ = magic_type(head)
+                if typ in ("pe", "mz", "elf", "macho", "macho-fat/java-class", "android-dex"):
+                    self.finding("HIGH", "ntfs-ads", where, f"EXECUTABLE ({typ.upper()}) hidden in an NTFS alternate "
+                                 f"data stream ({size} bytes) - runnable via e.g. wmic/start/rundll32 on the stream")
+                elif typ in ("zip", "7z", "rar", "ole", "pdf", "rtf", "lnk", "script-shebang", "html"):
+                    self.finding("HIGH", "ntfs-ads", where, f"{typ} content hidden in an NTFS alternate data stream "
+                                 f"({size} bytes)")
+                else:
+                    self.finding("MEDIUM", "ntfs-ads", where, f"non-standard alternate data stream ({size} bytes, "
+                                 f"type {typ}) - hidden from Explorer/dir; inspect ads/{dest.name}")
+        if n:
+            self.roots.append((ads_dir, f"p{off}/ads"))
+            self.finding("INFO", "ntfs-ads", f"p{off}", f"{n} alternate data stream(s) extracted to ads/p{off}/ "
+                         "and analyzed like regular files")
+
+    def zone_identifier(self, dest, path):
+        """Mark-of-the-Web: where a file came from (ZoneId 3 = Internet), incl. HostUrl/ReferrerUrl."""
+        txt = dest.read_bytes()[:65536].decode("utf-8", "replace")
+        if "\x00" in txt:
+            txt = dest.read_bytes()[:65536].decode("utf-16", "replace")
+        kv = dict(re.findall(r"(?im)^\s*(ZoneId|HostUrl|ReferrerUrl|LastWriterPackageFamilyName)\s*=\s*(.+?)\s*$", txt))
+        zone = {"0": "local machine", "1": "intranet", "2": "trusted", "3": "Internet", "4": "restricted"}.get(
+            kv.get("ZoneId", ""), kv.get("ZoneId", "?"))
+        urls = "; ".join(f"{k}={defang_url(v)}" for k, v in kv.items() if k.endswith("Url"))
+        self.finding("LOW" if zone == "Internet" else "INFO", "provenance", path,
+                     f"Mark-of-the-Web: downloaded from zone {zone}" + (f" ({urls})" if urls else ""))
 
     def mount_image(self, parts):
         if os.geteuid() != 0:
@@ -889,7 +953,7 @@ class ImageAnalyzer:
 
     # --- stage 5
     def av_scans(self):
-        targets = [str(d) for d, _ in self.roots] + [str(x) for x in [self.out / "nested", self.out / "ads",
+        targets = [str(d) for d, _ in self.roots] + [str(x) for x in [self.out / "nested",
                                                                       self.out / "decoded"] if x.exists()]
         if shutil.which("clamscan") and not self.a.no_clam:
             self.log("ClamAV scan")

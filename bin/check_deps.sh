@@ -90,6 +90,8 @@ section "Self-test (usbf-selftest)"
 cmd      RECOMMENDED mcopy     mtools     "build test FAT image (image tests SKIPPED otherwise)"
 sbin_cmd RECOMMENDED mkfs.vfat dosfstools "build test FAT image"
 sbin_cmd RECOMMENDED sfdisk    fdisk      "build test FAT image"
+sbin_cmd RECOMMENDED mkntfs    ntfs-3g    "build test NTFS image with alternate data streams"
+sbin_cmd RECOMMENDED ntfscp    ntfs-3g    "write alternate data streams into the test NTFS image"
 
 section "Optional extras"
 cmd OPTIONAL qemu-system-x86_64 qemu-system-x86 "--imaging-mode vm"
