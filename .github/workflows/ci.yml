@@ -19,7 +19,7 @@ jobs:
     name: docs in sync
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Validate data/dependencies.json
         run: python3 bin/deps.py validate
       - name: docs/DEPENDENCIES.md matches data/dependencies.json
@@ -38,12 +38,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: debian, image: "debian:stable"}
-          - {name: ubuntu, image: "ubuntu:24.04"}
-          - {name: kali, image: "kalilinux/kali-rolling"}
-          - {name: fedora, image: "fedora:latest"}
-          - {name: arch, image: "archlinux:latest"}
-          - {name: opensuse, image: "opensuse/tumbleweed"}
+          # require_all: every self-test section must run (Arch can't build the NTFS test image:
+          # its ntfs-3g package has no mkntfs/ntfscp - see docs/DEPENDENCIES.md)
+          - {name: debian, image: "debian:stable", require_all: "1"}
+          - {name: ubuntu, image: "ubuntu:24.04", require_all: "1"}
+          - {name: kali, image: "kalilinux/kali-rolling", require_all: "1"}
+          - {name: fedora, image: "fedora:latest", require_all: "1"}
+          - {name: arch, image: "archlinux:latest", require_all: "0"}
+          - {name: opensuse, image: "opensuse/tumbleweed", require_all: "1"}
     steps:
       - name: Bootstrap (git, tar for checkout)
         shell: sh
@@ -52,16 +54,16 @@ jobs:
           elif command -v dnf >/dev/null; then dnf -y -q install git tar
           elif command -v pacman >/dev/null; then pacman -Syu --noconfirm --needed git tar
           elif command -v zypper >/dev/null; then zypper --non-interactive install git tar gzip; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install (dependencies + deploy + self-test)
         env:
           USBF_SKIP_FRESHCLAM: "1"      # ClamAV rate-limits CI; signatures aren't needed for the self-test
         run: bash install.sh --no-host-checks
       - name: usbf-doctor
         run: bash /opt/usb-forensics/bin/check_deps.sh --no-host
-      - name: Self-test, every section must run
+      - name: Self-test
         env:
-          USBF_REQUIRE_ALL_TESTS: "1"
+          USBF_REQUIRE_ALL_TESTS: ${{ matrix.require_all }}
         run: bash /opt/usb-forensics/tests/run_tests.sh
       - name: Uninstall
         run: bash install.sh --uninstall --purge
@@ -77,7 +79,7 @@ jobs:
       group: wiki
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Publish

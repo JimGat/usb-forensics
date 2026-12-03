@@ -48,7 +48,7 @@ sudo pipx install --global oletools
 **Arch (pacman)**
 
 ```bash
-sudo pacman -S --needed python bash coreutils findutils tar wireshark-cli systemd kmod util-linux usbutils sleuthkit file 7zip clamav yara python-pipx mtools dosfstools ntfs-3g
+sudo pacman -S --needed python bash coreutils findutils tar wireshark-cli systemd kmod util-linux usbutils sleuthkit file 7zip clamav yara python-pipx mtools dosfstools
 sudo pipx install --global oletools
 ```
 
@@ -83,13 +83,13 @@ sudo pipx install --global oletools
 | **7zip** | `7z` | Expand nested archives / ISO / VHD (skipped silently if missing) | `7zip` or `p7zip-full` | `7zip` or `p7zip p7zip-plugins` | `7zip` or `p7zip` | `7zip` or `p7zip-full` |
 | **clamav** | `clamscan`, `freshclam` | Antivirus scan of extracted files (needs ~1 GB+ RAM for signatures) | `clamav`<br>`clamav-freshclam` | `clamav`<br>`clamav-update` | `clamav` | `clamav` |
 | **yara** | `yara` | YARA rules in rules/yara | `yara` | `yara` | `yara` | `yara` |
-| **bulk_extractor** | `bulk_extractor` | Carve URLs/e-mails from unallocated and slack space of the raw image *(Only packaged for Debian-family distros; elsewhere build from https://github.com/simsong/bulk_extractor)* | `bulk-extractor` | *not packaged* | *not packaged* | *not packaged* |
+| **bulk_extractor** | `bulk_extractor` | Carve URLs/e-mails from unallocated and slack space of the raw image *(Packaged in Kali only (not in Debian or Ubuntu); elsewhere build from https://github.com/simsong/bulk_extractor)* | `bulk-extractor` | *not packaged* | *not packaged* | *not packaged* |
 | **oletools** | `olevba` | Better VBA/XLM macro extraction (a built-in VBA parser is used otherwise) *(Installed system-wide with pipx (PyPI), not from distro packages)* | pipx: `oletools` | pipx: `oletools` | pipx: `oletools` | pipx: `oletools` |
 | **pipx** | `pipx` | Installs oletools system-wide | `pipx` | `pipx` | `python-pipx` | `python3-pipx` |
 | **mtools** | `mcopy` | Build the synthetic FAT32 test image (image tests SKIPPED otherwise) | `mtools` | `mtools` | `mtools` | `mtools` |
 | **dosfstools** | `mkfs.vfat` | Build the synthetic FAT32 test image | `dosfstools` | `dosfstools` | `dosfstools` | `dosfstools` |
 | **sfdisk** | `sfdisk` | Partition the synthetic test image | `fdisk` | `util-linux` | `util-linux` | `util-linux` |
-| **ntfs-3g** | `mkntfs`, `ntfscp` | Build the synthetic NTFS test image with alternate data streams | `ntfs-3g` | `ntfs-3g`<br>`ntfsprogs` | `ntfs-3g` | `ntfs-3g`<br>`ntfsprogs` |
+| **ntfs-3g** | `mkntfs`, `ntfscp` | Build the synthetic NTFS test image with alternate data streams *(Arch's ntfs-3g package ships only the FUSE driver, not mkntfs/ntfscp, so the NTFS self-test is skipped there)* | `ntfs-3g` | `ntfs-3g`<br>`ntfsprogs` | *not packaged* | `ntfs-3g`<br>`ntfsprogs` |
 
 ## Optional
 

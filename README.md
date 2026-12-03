@@ -96,6 +96,7 @@ usbf-doctor                                    # dependency / host readiness che
 | [Standard Operating Procedure (wiki)](https://github.com/JimGat/usb-forensics/wiki/Standard-Operating-Procedure) | Full step-by-step procedure, with section navigation |
 | [docs/SOP.md](docs/SOP.md) | The same procedure in the repo (source of truth). The wiki is regenerated from the repo automatically on every push to `main` |
 | [Dependencies (wiki)](https://github.com/JimGat/usb-forensics/wiki/Dependencies) / [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) | Every dependency, what it's for, and its package name on Debian/Kali/Ubuntu, Fedora, Arch and openSUSE. Generated from [`data/dependencies.json`](data/dependencies.json), the same file the installer and `usbf-doctor` read |
+| [AGENTS.md](AGENTS.md) | Rules for AI agents and contributors: sources of truth, the auto-generated wiki (branding goes in the generator, not the wiki), tests, and safety |
 | [docs/CARDPUTERZERO_HANDOFF.md](docs/CARDPUTERZERO_HANDOFF.md) | Design handoff for the planned M5Stack CardputerZero handheld app: decisions, integration contract, hardware constraints, safety invariants |
 
 ## Tools

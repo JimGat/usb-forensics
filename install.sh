@@ -170,14 +170,25 @@ if [[ $UNINSTALL == 1 ]]; then
 fi
 
 # ---- preflight -------------------------------------------------------------------
-for c in tar find sed grep mktemp realpath install sha256sum; do
-  command -v "$c" >/dev/null || die "basic tool '$c' missing (coreutils/findutils/tar)"
-done
 if [[ $DEPS == 1 ]]; then
   PM=""
   for c in apt-get dnf pacman zypper; do command -v "$c" >/dev/null && { PM="$c"; break; }; done
   [[ -n $PM ]] || die "no supported package manager (apt-get, dnf, pacman, zypper). Install the packages in docs/DEPENDENCIES.md yourself, then re-run with --no-deps"
   [[ $PM == apt-get ]] || say "package manager $PM: supported, but only CI-tested (apt/Debian-family is the primary platform)"
+fi
+BASIC=(tar find sed grep awk df mktemp realpath install sha256sum)
+missing_basic=(); for c in "${BASIC[@]}"; do command -v "$c" >/dev/null || missing_basic+=("$c"); done
+if ((${#missing_basic[@]})); then
+  # minimal images (e.g. openSUSE containers) can lack findutils/gawk: install them before anything else
+  [[ $DEPS == 1 ]] || die "basic tools missing: ${missing_basic[*]} (install coreutils, findutils, tar, sed, grep, gawk)"
+  say "installing basic tools first: ${missing_basic[*]}"
+  case "$PM" in
+    apt-get) apt-get -o DPkg::Lock::Timeout=600 install -y -qq coreutils findutils tar sed grep gawk ;;
+    dnf)     dnf -y -q install coreutils findutils tar sed grep gawk ;;
+    pacman)  pacman -S --noconfirm --needed coreutils findutils tar sed grep gawk ;;
+    zypper)  zypper --non-interactive install --auto-agree-with-licenses coreutils findutils tar sed grep gawk ;;
+  esac >/dev/null 2>&1 || true
+  for c in "${BASIC[@]}"; do command -v "$c" >/dev/null || die "basic tool '$c' still missing after install attempt"; done
 fi
 parent="$(dirname "$PREFIX")"; e="$parent"; while [[ ! -e $e ]]; do e="$(dirname "$e")"; done
 avail_kb="$(df -Pk "$e" | awk 'NR==2{print $4}')"
