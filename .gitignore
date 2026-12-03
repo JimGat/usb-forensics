@@ -1,0 +1,16 @@
+# Never commit evidence, captures, or case output
+cases/
+*.dd
+*.img
+*.raw
+*.E01
+*.e01
+*.pcap
+*.pcapng
+*.vhd
+*.vhdx
+*.iso
+__pycache__/
+*.pyc
+tests/out/
+tests/tmp/
