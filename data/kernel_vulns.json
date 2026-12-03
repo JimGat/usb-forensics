@@ -1,0 +1,15 @@
+{
+  "_comment": "Host-kernel bugs reachable from a malicious USB device. kernel_exposure() in bin/scsi_checks.py checks the running kernel. Add entries as advisories appear. 'fixed' maps stable branch -> first fixed release.",
+  "vulns": [
+    {
+      "cve": "CVE-2026-98232",
+      "name": "USB2Shell - scsi_cdl_enable() MODE SENSE length wrap (stack OOB write + 64-byte stack disclosure via MODE SELECT)",
+      "component": "drivers/scsi/scsi.c (scsi_cdl_enable)",
+      "introduced": "6.5",
+      "fixed": {"6.6": "6.6.158", "6.12": "6.12.112", "6.18": "6.18.54", "7.2": "7.2.8"},
+      "fixed_mainline": "7.3",
+      "exposed_by": "kernel imaging mode (usb-storage/uas + SCSI scan); NOT by user-space imaging or descriptor-only phases",
+      "reference": "https://nvd.nist.gov/vuln/detail/CVE-2026-98232"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "_comment": "VID/PID values commonly seen on programmable/attack-capable USB hardware. A match is a LEAD, not proof; absence proves nothing (O.MG and similar implants spoof arbitrary VID/PID). '*' = any PID. Extend this list with your own intel.",
+  "ids": [
+    {"vid": "16c0", "pid": "0482", "note": "PJRC Teensy (keyboard+mouse+joystick)"},
+    {"vid": "16c0", "pid": "0483", "note": "PJRC Teensy (serial)"},
+    {"vid": "16c0", "pid": "0486", "note": "PJRC Teensy (rawhid)"},
+    {"vid": "16c0", "pid": "0487", "note": "PJRC Teensy (serial+keyboard+mouse)"},
+    {"vid": "16c0", "pid": "0478", "note": "PJRC Teensy bootloader (HalfKay)"},
+    {"vid": "16d0", "pid": "0753", "note": "Digispark ATtiny85 (Micronucleus) - cheap DIY keystroke injector"},
+    {"vid": "2341", "pid": "*",    "note": "Arduino (Leonardo/Micro are popular HID injectors)"},
+    {"vid": "2a03", "pid": "*",    "note": "Arduino.org boards"},
+    {"vid": "1b4f", "pid": "*",    "note": "SparkFun (Pro Micro ATmega32U4 - popular HID injector)"},
+    {"vid": "239a", "pid": "*",    "note": "Adafruit (CircuitPython boards used for HID payloads)"},
+    {"vid": "2e8a", "pid": "*",    "note": "Raspberry Pi RP2040/RP2350 (Pico-based keystroke injectors)"},
+    {"vid": "303a", "pid": "*",    "note": "Espressif ESP32-S2/S3 native USB (WiFi-enabled HID implants)"},
+    {"vid": "1d6b", "pid": "0104", "note": "Linux Foundation Multifunction Composite Gadget (P4wnP1, Pi Zero gadgets)"},
+    {"vid": "1d6b", "pid": "0105", "note": "Linux Foundation FunctionFS gadget"},
+    {"vid": "0525", "pid": "a4a1", "note": "Linux-USB Ethernet gadget"},
+    {"vid": "0525", "pid": "a4a2", "note": "Linux-USB Ethernet/RNDIS gadget (PoisonTap-style)"},
+    {"vid": "0525", "pid": "a4a5", "note": "Linux file-backed storage gadget"},
+    {"vid": "0483", "pid": "5740", "note": "STM32 Virtual COM Port (used by Flipper Zero and many DIY tools)"},
+    {"vid": "1209", "pid": "*",    "note": "pid.codes open-source hardware VID (many hacking tools)"},
+    {"vid": "03eb", "pid": "2ff4", "note": "Atmel ATmega32U4 DFU bootloader"},
+    {"vid": "03eb", "pid": "2ff9", "note": "Atmel AT90USB DFU bootloader"},
+    {"vid": "1fc9", "pid": "*",    "note": "NXP LPC (USB bootloaders)"},
+    {"vid": "f055", "pid": "*",    "note": "MicroPython (unofficial VID)"}
+  ],
+  "string_keywords": [
+    "ducky", "bunny", "hak5", "teensy", "arduino", "digispark", "malduino",
+    "rubber", "o.mg", "omg", "flipper", "badusb", "bad usb", "p4wnp1",
+    "usbninja", "circuitpython", "micropython", "tinyusb", "gadget",
+    "pico", "keystroke", "payload", "attiny", "atmega", "leonardo",
+    "pro micro", "esp32", "evil", "inject"
+  ]
+}
