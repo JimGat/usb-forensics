@@ -989,7 +989,8 @@ USB traffic is still being captured on the host for protocol analysis.
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    from branding import HelpParser
+    ap = HelpParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--case", required=True, help="case identifier (folder name)")
     ap.add_argument("--out", default=str(REPO / "cases"), help="output root (default: ./cases)")
     ap.add_argument("--examiner", default="")

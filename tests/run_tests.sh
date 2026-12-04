@@ -22,6 +22,9 @@ for pm in apt dnf pacman zypper; do
   [[ $n -gt 0 ]] && echo "  PASS: required packages defined for $pm ($n)" || { echo "  FAIL: no required packages for $pm"; fail=1; }
 done
 
+echo "[0b] PinZero branding and CLI output compatibility"
+python3 tests/test_branding.py || fail=1
+
 echo "[1] descriptor parser + risk scoring (synthetic + this host's devices)"
 python3 tests/test_triage_logic.py || fail=1
 

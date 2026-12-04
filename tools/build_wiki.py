@@ -129,13 +129,14 @@ def main():
     (out / "Home.md").write_text(home)
 
     # --- Sidebar: jump to every SOP section
-    side = ["**[[Home]]**", "", f"**[[Standard Operating Procedure|{SOP_PAGE}]]**", ""]
+    side = ["[PinZero Labs](https://pinzerolabs.com)", "", "**[[Home]]**", "", f"**[[Standard Operating Procedure|{SOP_PAGE}]]**", ""]
     for lvl, t in hs:
         side.append(f"{'  ' * (lvl - 2)}- [{t}]({SOP_PAGE}#{anchor(t)})")
     side += ["", f"**[[Dependencies|{DEPS_PAGE}]]**", "", f"[Source code]({REPO})"]
     (out / "_Sidebar.md").write_text("\n".join(side) + "\n")
 
     (out / "_Footer.md").write_text(
+        f"[PinZero Labs](https://pinzerolabs.com) · "
         f"Generated from [`docs/SOP.md`]({REPO}/blob/{ref}/docs/SOP.md), "
         f"[`data/dependencies.json`]({REPO}/blob/{ref}/data/dependencies.json) and the README at **{ver}**. "
         f"Don't edit the wiki directly: change the repo docs and run `tools/publish_wiki.sh`.\n")

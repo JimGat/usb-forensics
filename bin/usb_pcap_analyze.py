@@ -490,7 +490,8 @@ class Analyzer:
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    from branding import HelpParser
+    ap = HelpParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("pcap")
     ap.add_argument("--bus", help="comma list of bus numbers to keep")
     ap.add_argument("--addr", help="comma list of device addresses to keep (address 0 always kept)")

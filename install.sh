@@ -55,7 +55,26 @@ say()  { printf '%s[usbf]%s %s\n' "$G" "$N" "$*"; }
 warn() { printf '%s[usbf] WARNING:%s %s\n' "$Y" "$N" "$*" >&2; WARNINGS+=("$*"); }
 die()  { trap - ERR; printf '%s[usbf] ERROR:%s %s\n' "$R" "$N" "$*" >&2; [[ -n ${LOG:-} ]] && printf '[usbf] full log: %s\n' "$LOG" >&2; exit 1; }
 WARNINGS=()
-usage() { sed -n '2,27p' "${BASH_SOURCE[0]}" 2>/dev/null | sed 's/^# \{0,1\}//'; }
+brand_banner() {
+  [[ -t 1 && -t 2 ]] || return 0
+  local arg source_dir="" source_file="${BASH_SOURCE[0]:-}"
+  for arg in "$@"; do
+    case "$arg" in --quiet|-q|--json|--json=*|--events-json|-y|--yes) return 0 ;; esac
+  done
+  # A piped installer has no source tree: never execute a helper from its cwd.
+  if [[ -n $source_file && $source_file == "$0" && -f $source_file ]]; then
+    source_dir="$(cd -- "$(dirname -- "$source_file")" && pwd)"
+  fi
+  if [[ -n $source_dir ]] && command -v python3 >/dev/null && [[ -f $source_dir/bin/branding.py ]]; then
+    python3 "$source_dir/bin/branding.py" "$@" || true
+  else
+    printf '%s\n' 'PINZERO LABS' 'usb-forensics' 'https://pinzerolabs.com' >&2
+  fi
+}
+usage() { brand_banner "$@"; sed -n '2,27p' "${BASH_SOURCE[0]}" 2>/dev/null | sed 's/^# \{0,1\}//'; }
+
+# Render against original descriptors, before tee makes stdout non-interactive.
+[[ " $* " == *" --help "* || " $* " == *" -h "* ]] || brand_banner "$@"
 
 # ---- arguments -------------------------------------------------------------
 need_arg() { [[ $# -ge 2 && -n $2 && $2 != --* ]] || { echo "option $1 needs a value" >&2; exit 2; }; }
@@ -75,7 +94,7 @@ while [[ $# -gt 0 ]]; do
     --lockdown) LOCKDOWN=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --purge) PURGE=1; shift ;;
-    -h|--help) usage; exit 0 ;;
+    -h|--help) usage "$@"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
