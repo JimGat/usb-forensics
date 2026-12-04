@@ -1,5 +1,9 @@
 # usb-forensics
 
+![PinZero Labs P-trace logo](docs/assets/pinzero-p-trace-logo.png)
+
+**A PinZero Labs project** · [pinzerolabs.com](https://pinzerolabs.com)
+
 Toolkit and SOP for safely analyzing **unknown / suspect USB devices** on a sacrificial
 Linux analysis host (Debian-family primary; Fedora, Arch and openSUSE also supported, see
 [Dependencies](docs/DEPENDENCIES.md)):
@@ -183,6 +187,8 @@ payloads in USB strings, INQUIRY fields and volume labels** are all flagged.
 ## License
 
 Copyright 2026 JimGat. Licensed under the [Apache License, Version 2.0](LICENSE).
+
+PinZero Labs names, marks and artwork retain their separate owner-controlled status; see [artwork provenance and rights](docs/assets/README.md) and [terminal branding behavior](docs/BRANDING.md).
 
 This toolkit calls third-party tools (tshark/dumpcap, The Sleuth Kit, ClamAV, YARA,
 bulk_extractor, oletools, ...) as separate programs; they keep their own licenses

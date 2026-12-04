@@ -1100,7 +1100,8 @@ class ImageAnalyzer:
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    from branding import HelpParser
+    ap = HelpParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("image", help="raw (dd) image of the device or a partition")
     ap.add_argument("--out", help="output dir (default: <image>_analysis)")
     ap.add_argument("--mount", action="store_true", help="loop-mount read-only instead of userland TSK extraction (root)")
