@@ -72,4 +72,6 @@ CI then runs the real installer and the self-test on Debian, Ubuntu, Kali, Fedor
   owner to run them and paste the output. Its sudo `secure_path` excludes `/usr/local/bin`
   (the installer handles this).
 - Commit with the owner's GitHub noreply identity, never a work e-mail.
+- **No AI attribution** (owner's decision): don't add `Co-Authored-By:` trailers for AI tools,
+  "Generated with ..." footers, or similar lines to commits, PRs or files.
 - License: Apache-2.0. New files are covered by the repository LICENSE.
