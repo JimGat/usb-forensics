@@ -131,13 +131,14 @@
           "wireshark-cli"
         ],
         "pacman": [
-          "wireshark-cli"
+          "wireshark-cli",
+          "lua"
         ],
         "zypper": [
           "wireshark"
         ]
       },
-      "notes": "apt: adduser is needed by wireshark-common's install script (missing on minimal images)"
+      "notes": "apt: adduser is needed by wireshark-common's install script (missing on minimal images). pacman: lua is listed because Arch's wireshark-cli 5.0.0-1 links liblua.so.5.5 but only declares lua54 (packaging bug, Dec 2026)"
     },
     {
       "id": "udev",

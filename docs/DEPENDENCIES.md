@@ -48,7 +48,7 @@ sudo pipx install --global oletools
 **Arch (pacman)**
 
 ```bash
-sudo pacman -S --needed python bash coreutils findutils tar wireshark-cli systemd kmod util-linux usbutils sleuthkit file 7zip clamav yara python-pipx mtools dosfstools
+sudo pacman -S --needed python bash coreutils findutils tar wireshark-cli lua systemd kmod util-linux usbutils sleuthkit file 7zip clamav yara python-pipx mtools dosfstools
 sudo pipx install --global oletools
 ```
 
@@ -66,7 +66,7 @@ sudo pipx install --global oletools
 | **python3** | `python3` | All tools are Python (>= 3.8, standard library only - no pip packages) | `python3` | `python3` | `python` | `python3` |
 | **bash** | `bash` | Installer, lockdown and self-test scripts (bash >= 4) | `bash` | `bash` | `bash` | `bash` |
 | **coreutils** | `sha256sum`, `realpath`, `install`, `mktemp` | Hashing, staging and atomic deploy in the installer | `coreutils`<br>`findutils`<br>`tar` | `coreutils`<br>`findutils`<br>`tar` | `coreutils`<br>`findutils`<br>`tar` | `coreutils`<br>`findutils`<br>`tar` |
-| **wireshark-cli** | `dumpcap`, `tshark` | usbmon packet capture (dumpcap) and capture analysis (tshark) *(apt: adduser is needed by wireshark-common's install script (missing on minimal images))* | `adduser`<br>`tshark`<br>`wireshark-common` | `wireshark-cli` | `wireshark-cli` | `wireshark` |
+| **wireshark-cli** | `dumpcap`, `tshark` | usbmon packet capture (dumpcap) and capture analysis (tshark) *(apt: adduser is needed by wireshark-common's install script (missing on minimal images). pacman: lua is listed because Arch's wireshark-cli 5.0.0-1 links liblua.so.5.5 but only declares lua54 (packaging bug, Dec 2026))* | `adduser`<br>`tshark`<br>`wireshark-common` | `wireshark-cli` | `wireshark-cli`<br>`lua` | `wireshark` |
 | **udev** | `udevadm` | Device event log during triage; reload of the read-only udev rule | `udev` | `systemd-udev` | `systemd` | `udev` |
 | **kmod** | `modprobe` | Load the usbmon kernel module | `kmod` | `kmod` | `kmod` | `kmod` |
 | **util-linux** | `blockdev` | Force USB block devices read-only (blockdev --setro) | `util-linux` | `util-linux` | `util-linux` | `util-linux` |
