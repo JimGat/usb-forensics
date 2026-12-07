@@ -73,7 +73,7 @@ class MockDevice:
             self.reads += 1
             resp = bytes(self.backing[lba * self.bs:(lba + cnt) * self.bs])
             if "flip" in self.evil and self.reads > 1 and lba == 0:
-                resp = b"\xff" + resp[1:]
+                resp = bytes([resp[0] ^ 0xFF]) + resp[1:]   # always differs (random backing may start 0xFF)
             if "badsector" in self.evil and lba <= 5 < lba + cnt:
                 resp, status = b"", 1
         elif op == 0xA3 and "usb2shell" in self.evil:
