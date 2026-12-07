@@ -200,13 +200,19 @@ missing_basic=(); for c in "${BASIC[@]}"; do command -v "$c" >/dev/null || missi
 if ((${#missing_basic[@]})); then
   # minimal images (e.g. openSUSE containers) can lack findutils/gawk: install them before anything else
   [[ $DEPS == 1 ]] || die "basic tools missing: ${missing_basic[*]} (install coreutils, findutils, tar, sed, grep, gawk)"
-  say "installing basic tools first: ${missing_basic[*]}"
+  # install ONLY the packages for the missing tools: asking for e.g. gawk where busybox-gawk is
+  # installed makes zypper refuse the whole transaction (and we never remove packages silently)
+  declare -A TOOL_PKG=([tar]=tar [find]=findutils [sed]=sed [grep]=grep [awk]=gawk [df]=coreutils
+                       [mktemp]=coreutils [realpath]=coreutils [install]=coreutils [sha256sum]=coreutils)
+  need_pkgs=(); for c in "${missing_basic[@]}"; do need_pkgs+=("${TOOL_PKG[$c]}"); done
+  mapfile -t need_pkgs < <(printf '%s\n' "${need_pkgs[@]}" | sort -u)
+  say "installing basic tools first: ${missing_basic[*]} (packages: ${need_pkgs[*]})"
   case "$PM" in
-    apt-get) apt-get -o DPkg::Lock::Timeout=600 install -y -qq coreutils findutils tar sed grep gawk ;;
-    dnf)     dnf -y -q install coreutils findutils tar sed grep gawk ;;
-    pacman)  pacman -S --noconfirm --needed coreutils findutils tar sed grep gawk ;;
+    apt-get) apt-get -o DPkg::Lock::Timeout=600 install -y -qq "${need_pkgs[@]}" ;;
+    dnf)     dnf -y -q install "${need_pkgs[@]}" ;;
+    pacman)  pacman -S --noconfirm --needed "${need_pkgs[@]}" ;;
     zypper)  zypper --non-interactive --gpg-auto-import-keys refresh &&
-             zypper --non-interactive install --auto-agree-with-licenses coreutils findutils tar sed grep gawk ;;
+             zypper --non-interactive install --auto-agree-with-licenses "${need_pkgs[@]}" ;;
   esac 2>&1 | tail -20 || true
   for c in "${BASIC[@]}"; do command -v "$c" >/dev/null || die "basic tool '$c' still missing after install attempt"; done
 fi
